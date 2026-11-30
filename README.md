@@ -55,9 +55,9 @@ La sala se abre en **http://127.0.0.1:8000**. Conserva la terminal abierta mient
 ### Controles
 
 1. Selecciona **Fácil**, **Normal** o **Difícil** y pulsa **Jugar**. Hay 1,6 s de entrada antes del inicio del audio.
-2. Pulsa **D, F, J y K** cuando la nota toque la línea clara de su carril. El receptor marca el carril pulsado y muestra un ✓ al acertar o una × al fallar. El aviso indica la diferencia en milisegundos en cada acierto. Un valor negativo indica que te adelantaste y uno positivo que llegaste tarde. **Esc** pausa. Salir de la pestaña también pausa el reloj y el audio.
+2. Pulsa **D, F, J y K** cuando la nota toque la línea clara de su carril. Bajo cada tecla aparece una palabra breve. **Perfecto**, **Bien** y **Justo** indican la precisión del acierto. **Error** señala una pulsación incorrecta y **Perdida** una nota que pasó. **Esc** pausa. Salir de la pestaña también pausa el reloj y el audio.
 3. Usa **Importar MP3** para analizar un archivo. **Biblioteca** recupera las pistas guardadas, con título, artista, álbum y portada si existen.
-4. En **Ajustes** puedes cambiar el desfase entre −300 y +300 ms. Si pulsas al oír el golpe y el juego registra una pulsación tardía, aumenta el valor. La corrección desplaza la línea temporal tanto para dibujar como para juzgar. El navegador recuerda los ajustes por origen. Puedes desactivar los destellos y el brillo y seguir viendo el resultado de cada pulsación.
+4. En **Ajustes** puedes cambiar el desfase entre −300 y +300 ms. Si el golpe se oye después de que la nota llegue a la línea, aumenta el valor. La corrección desplaza el dibujo y el juicio. El transporte sigue la reproducción del audio. El navegador recuerda los ajustes por origen. Puedes desactivar los destellos y el brillo y seguir viendo el resultado de cada pulsación.
 
 ### Desarrollo del frontend
 

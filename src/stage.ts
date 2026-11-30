@@ -3,7 +3,7 @@ import type { Judge, Judgement } from './judge.ts'
 import { KEYS } from './keyboard.ts'
 
 const colors = ['#a9ee77', '#83e4ba', '#83cee0', '#beb2ee']
-export const FLASH_MS = 420
+const FLASH_MS = 230
 export type LaneFeedback = { result: Judgement; at: number }
 
 export function paint(
@@ -33,7 +33,7 @@ export function paint(
   if (!w || !h) return
   const center = w / 2,
     top = -h * 0.05,
-    target = h * 0.82,
+    target = Math.min(h * 0.82, h - 30 - Math.min(42, h * 0.13)),
     depth = target - top
   const board = (z: number) => Math.min(w * 0.88, 570) * (0.4 + 0.6 * z)
   const x = (lane: number, z: number) => center + (lane / 4 - 0.5) * board(z)
@@ -103,42 +103,27 @@ export function paint(
     const age = flash ? (frameTime - flash.at) / FLASH_MS : 1
     const kind = age < 1 ? flash?.result.kind : undefined
     const error = kind === 'wrong' || kind === 'miss'
-    const active = held.has(lane) || !!kind
+    const pressed = held.has(lane)
     const color = error ? '#ff9298' : kind === 'ok' ? '#f7d58c' : colors[lane]
 
-    if (effects && kind) {
-      const rise = target - Math.min(90, h * 0.21)
-      const light = c.createLinearGradient(0, rise, 0, target)
-      light.addColorStop(0, color + '00')
-      light.addColorStop(1, color + '85')
-      c.globalAlpha = (1 - age) ** 2
-      c.fillStyle = light
-      c.fillRect(xx, rise, width, target - rise)
-      const sweepY = target - 5 - age * 42
-      line(
-        xx + width * age * 0.2,
-        sweepY,
-        xx + width * (1 - age * 0.2),
-        sweepY,
-        color,
-        kind === 'perfect' ? 4 : 2,
-      )
-      c.globalAlpha = 1
-    }
-
-    c.fillStyle = active ? color : '#30383c'
+    c.fillStyle = pressed ? '#435048' : '#30383c'
     c.fillRect(xx, target + 5, width, height)
     c.fillStyle = color
     c.fillRect(xx, target + 4, width, 3)
-    c.fillStyle = active ? '#161c18' : '#ecf2ef'
+    if (kind) {
+      const strength = effects ? 1 - age : 1
+      c.globalAlpha = 0.25 * strength
+      c.fillRect(xx, target + 7, width, height - 3)
+      c.globalAlpha = strength
+      const inset = effects ? width * age * 0.42 : 0
+      c.fillRect(xx + inset, target + height + 3, width - 2 * inset, 2)
+      c.globalAlpha = 1
+    }
+    c.fillStyle = kind || pressed ? color : '#ecf2ef'
     c.font = 'bold 18px Consolas,monospace'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.fillText(KEYS[lane], middle, target + 5 + height / 2)
-    if (kind && width >= 38) {
-      c.font = 'bold 14px "Segoe UI",sans-serif'
-      c.fillText(error ? '×' : '✓', xx + width - 11, target + 5 + height / 2)
-    }
   }
   for (let i = judge?.cursor ?? 0; i < notes.length; i++) {
     const n = notes[i],

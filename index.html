@@ -12,7 +12,7 @@
         <i class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></i
         >pulso<span>.</span>
       </div>
-      <nav>
+      <nav aria-label="Navegación principal">
         <button id="room" class="nav active">Sala de juego</button
         ><button id="library" class="nav">Biblioteca</button>
       </nav>
@@ -27,11 +27,8 @@
     </header>
     <main>
       <div class="titleline">
-        <div>
-          <div class="eyebrow"><i class="led"></i> ESTUDIO DE RITMO</div>
-          <h1>Sala de juego</h1>
-        </div>
-        <span class="local"><i></i> Sesión local</span>
+        <h1>Sala de juego</h1>
+        <span id="state" class="state">EN ESPERA</span>
       </div>
       <div class="layout">
         <section class="stage panel" aria-label="Escenario">
@@ -48,19 +45,17 @@
             <canvas
               id="stage"
               aria-label="Cuatro carriles de notas descendentes"
-            ></canvas
-            ><span id="state" class="state">EN ESPERA</span>
-            <div id="judge" hidden>
-              <span id="judgeIcon" aria-hidden="true"></span>
-              <div>
-                <strong id="judgeLabel"></strong>
-                <span id="judgeDetail"></span>
-              </div>
-            </div>
+            ></canvas>
+            <div id="judgements"></div>
           </div>
           <div class="transport">
             <span class="transportIcon">♪</span><span id="elapsed">0:00</span
-            ><progress id="progress" value="0" max="1"></progress
+            ><progress
+              id="progress"
+              value="0"
+              max="1"
+              aria-label="Progreso de la canción"
+            ></progress
             ><span id="length">0:33</span>
           </div>
         </section>
@@ -88,7 +83,7 @@
             </div>
           </div>
           <button class="primary" id="play">
-            <span aria-hidden="true">▶</span>
+            <span aria-hidden="true" id="playIcon">▶</span>
             <span id="playText">Jugar</span></button
           ><button class="secondary" id="import">
             <span aria-hidden="true">＋</span> Importar MP3</button
@@ -103,7 +98,7 @@
         <div><kbd>Esc</kbd> <span>Pausa</span></div>
       </div>
     </main>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="modalTitle">
       <div class="dialoghead">
         <h2 id="modalTitle"></h2>
         <button class="iconbtn" id="close" aria-label="Cerrar">×</button>

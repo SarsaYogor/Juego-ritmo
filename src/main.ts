@@ -21,13 +21,20 @@ const modal = el<HTMLDialogElement>('modal'),
 const demoCover = sleeve()
 const keyboard = new Keyboard()
 const flashes = new Map<number, LaneFeedback>()
-const judgePanel = el('judge')
+const cues = KEYS.map((_, lane) => {
+  const cue = document.createElement('span')
+  cue.className = 'cue'
+  cue.style.gridColumn = String(lane + 1)
+  cue.hidden = true
+  el('judgements').append(cue)
+  return cue
+})
 const feedbackLabels = {
-  perfect: ['✓', 'Perfecto'],
-  good: ['✓', 'Bien'],
-  ok: ['✓', 'A tiempo'],
-  wrong: ['×', 'Tecla incorrecta'],
-  miss: ['!', 'Nota perdida'],
+  perfect: 'Perfecto',
+  good: 'Bien',
+  ok: 'Justo',
+  wrong: 'Error',
+  miss: 'Perdida',
 }
 const src = (s: Song, kind: string) => '/api/songs/' + s.id + '/' + kind
 const cover = (s: Song) =>
@@ -54,7 +61,6 @@ let level: Level = demo,
   source: AudioBufferSourceNode | undefined
 let session: Judge | null = null,
   start = 0,
-  feedbackUntil = 0,
   pausedTime = 0,
   token = 0,
   busy = false,
@@ -89,11 +95,26 @@ function para(value: string) {
 }
 function busyUI(value: boolean) {
   busy = value
-  el<HTMLButtonElement>('play').disabled = value
+  const playable = level.charts[difficulty].length > 0
+  el<HTMLButtonElement>('play').disabled = value || !playable
   for (const id of ['library', 'settings', 'import'])
     el<HTMLButtonElement>(id).disabled = value || !!session
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-d]'))
     b.disabled = value || !!session
+}
+function playbackState(mode: 'ready' | 'playing' | 'paused') {
+  const ready = mode === 'ready'
+  const playable = level.charts[difficulty].length > 0
+  el('state').dataset.mode = mode
+  text(
+    'state',
+    ready ? 'EN ESPERA' : mode === 'playing' ? 'EN JUEGO' : 'EN PAUSA',
+  )
+  text(
+    'playText',
+    ready ? (playable ? 'Jugar' : 'Sin notas en este nivel') : 'Pausar',
+  )
+  text('playIcon', ready ? (playable ? '▶' : '') : 'Ⅱ')
 }
 function applyBackground() {
   const image = cover(level.song),
@@ -134,47 +155,49 @@ function selection() {
     b.setAttribute('aria-pressed', String(active))
   }
   applyBackground()
+  playbackState('ready')
+  busyUI(busy)
   draw()
 }
-function clock(at?: number) {
-  return ctx ? audibleTime(ctx, at) - start - prefs.offset / 1000 : 0
+function songTime(at?: number) {
+  return ctx ? audibleTime(ctx, at) - start : 0
 }
 function feedback(result: Judgement) {
-  const at = performance.now()
-  flashes.set(result.lane, { result, at })
-  feedbackUntil = at + 560
-  const [icon, label] = feedbackLabels[result.kind]
-  judgePanel.dataset.kind = result.kind
-  text('judgeIcon', icon)
-  text('judgeLabel', label)
-  let detail = 'Carril ' + KEYS[result.lane]
-  if ('deltaMs' in result) {
-    const delta = result.deltaMs
-    detail +=
-      ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta) + ' ms'
-  } else if (result.kind === 'wrong') {
-    detail += ' · −180 pts'
+  flashes.set(result.lane, { result, at: performance.now() })
+  const cue = cues[result.lane]
+  cue.getAnimations().forEach((a) => a.cancel())
+  cue.textContent = feedbackLabels[result.kind]
+  cue.dataset.kind = result.kind
+  cue.hidden = false
+  const frames: Keyframe[] = prefs.fx
+    ? [
+        { opacity: 1, transform: 'translateY(3px)' },
+        { opacity: 1, transform: 'translateY(0)', offset: 0.55 },
+        { opacity: 0, transform: 'translateY(-2px)' },
+      ]
+    : [{ opacity: 1 }, { opacity: 1 }]
+  cue.animate(frames, { duration: 340, easing: 'ease-out' }).onfinish = () => {
+    cue.hidden = true
   }
-  text('judgeDetail', detail)
 }
 function clearFeedback() {
   keyboard.clear()
   flashes.clear()
-  feedbackUntil = 0
+  for (const cue of cues) {
+    cue.getAnimations().forEach((a) => a.cancel())
+    cue.hidden = true
+  }
 }
 function draw() {
   cancelAnimationFrame(frame)
-  const t = session ? (paused ? pausedTime : clock()) : 0,
-    notes = level.charts[difficulty]
+  const elapsed = session ? (paused ? pausedTime : songTime()) : 0
+  const t = elapsed - prefs.offset / 1000
+  const notes = level.charts[difficulty]
   if (session && !paused) {
     session.advanceFrame(t)
     if (
-      t >
-      Math.max(
-        level.song.duration,
-        (notes.at(-1)?.time || 0) + WINDOW + INPUT_GRACE,
-      ) +
-        0.03
+      elapsed >= (source?.buffer?.duration ?? level.song.duration) &&
+      session.cursor === notes.length
     ) {
       finish()
       return
@@ -199,12 +222,11 @@ function draw() {
     session?.accuracy != null ? session.accuracy.toFixed(1) + '%' : '—',
   )
   text('miss', String((session?.misses ?? 0) + (session?.ghosts ?? 0)))
-  text('elapsed', fmt(t))
+  text('elapsed', fmt(Math.min(level.song.duration, elapsed)))
   el<HTMLProgressElement>('progress').value = Math.min(
     1,
-    Math.max(0, t / level.song.duration),
+    Math.max(0, elapsed / level.song.duration),
   )
-  judgePanel.hidden = !session || paused || frameTime >= feedbackUntil
   if (session && !paused) frame = requestAnimationFrame(draw)
 }
 function reset() {
@@ -217,8 +239,7 @@ function reset() {
     source.disconnect()
     source = undefined
   }
-  text('state', 'EN ESPERA')
-  text('playText', 'Jugar')
+  playbackState('ready')
   busyUI(false)
   draw()
 }
@@ -286,9 +307,9 @@ async function play() {
     start = ctx.currentTime + 1.6
     source.start(start)
     clearFeedback()
-    text('state', 'EN JUEGO')
-    text('playText', 'Pausar')
+    playbackState('playing')
     draw()
+    if (document.hidden) await pause()
   } catch (e) {
     reset()
     text('message', errorText(e))
@@ -298,12 +319,12 @@ async function play() {
 }
 async function pause() {
   if (!session || paused || !ctx) return
-  pausedTime = clock()
+  pausedTime = songTime()
   paused = true
   clearFeedback()
   draw()
   await ctx.suspend()
-  text('state', 'EN PAUSA')
+  playbackState('paused')
   dialog('Partida en pausa')
   body.append(
     button('Continuar', () => modal.close(), 'primary'),
@@ -317,7 +338,7 @@ modal.addEventListener('close', async () => {
   if (paused && ctx && session) {
     await ctx.resume()
     paused = false
-    text('state', 'EN JUEGO')
+    playbackState('playing')
     draw()
   }
 })
@@ -345,22 +366,27 @@ function settings() {
       i = document.createElement('input'),
       v = document.createElement('output')
     i.type = 'range'
+    i.id = 'setting-' + key
+    l.htmlFor = i.id
+    v.htmlFor.add(i.id)
     i.min = String(min)
     i.max = String(max)
     i.value = String(prefs[key])
     i.setAttribute('aria-label', label)
     v.textContent = i.value + ' ' + unit
+    i.setAttribute('aria-valuetext', v.textContent)
     l.append(label, v)
     body.append(l, i)
     i.oninput = () => {
       prefs[key] = +i.value
       v.textContent = i.value + ' ' + unit
+      i.setAttribute('aria-valuetext', v.textContent)
       persist()
     }
   }
   slider('offset', 'Desfase de entrada', -300, 300, 'ms')
   para(
-    'Si pulsas al oír el golpe y llegas tarde, aumenta el desfase. Usa Fase Cero para calibrarlo.',
+    'Prueba Fase Cero. Si oyes el golpe después de que la nota llegue a la línea, aumenta el desfase.',
   )
   slider('blur', 'Desenfoque del fondo', 0, 30, 'px')
   slider('shade', 'Oscurecimiento', 35, 95, '%')
@@ -389,32 +415,58 @@ async function library() {
     return
   }
   dialog('Biblioteca')
-  const visit = ++token
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  const current = () => modal.open && !controller.signal.aborted
+  let selecting = false
+  const loading = document.createElement('p')
+  loading.role = 'status'
+  loading.textContent = 'Cargando canciones…'
+  body.append(loading)
+  el('library').classList.add('active')
+  el('room').classList.remove('active')
+  modal.addEventListener(
+    'close',
+    () => {
+      controller.abort()
+      el('library').classList.remove('active')
+      el('room').classList.add('active')
+    },
+    { once: true },
+  )
   function entry(s: Song) {
     const b = button(
       '',
       async () => {
-        if (busy) return
-        busyUI(true)
+        if (selecting || !current()) return
+        selecting = true
+        loading.hidden = false
+        loading.textContent = 'Abriendo pista…'
+        for (const row of body.querySelectorAll('button')) row.disabled = true
         try {
-          if (s.id === 'demo') level = demo
-          else {
-            const r = await fetch(src(s, 'level'))
+          let next = demo
+          if (s.id !== 'demo') {
+            const r = await fetch(src(s, 'level'), options)
             if (!r.ok) throw Error('No se pudo abrir el nivel.')
-            level = await r.json()
+            next = await r.json()
           }
+          if (!current()) return
+          level = next
           selection()
           text('message', '')
           modal.close()
         } catch (e) {
-          text('message', errorText(e))
-          modal.close()
-        } finally {
-          busyUI(false)
+          if (current()) {
+            loading.textContent = errorText(e)
+            selecting = false
+            for (const row of body.querySelectorAll('button'))
+              row.disabled = false
+          }
         }
       },
       'entry',
     )
+    b.setAttribute('aria-current', String(s.id === level.song.id))
     const art = cover(s),
       info = document.createElement('span'),
       sub = document.createElement('small')
@@ -438,22 +490,17 @@ async function library() {
   }
   entry(demo.song)
   try {
-    const r = await fetch('/api/songs')
+    const r = await fetch('/api/songs', options)
     if (!r.ok) throw Error()
     const list: Song[] = await r.json()
-    if (
-      visit === token &&
-      modal.open &&
-      el('modalTitle').textContent === 'Biblioteca'
-    )
+    if (current() && !selecting) {
+      loading.hidden = true
       list.forEach(entry)
+    }
   } catch {
-    if (
-      visit === token &&
-      modal.open &&
-      el('modalTitle').textContent === 'Biblioteca'
-    )
-      para('Inicia el servidor local para ver tus MP3 importados.')
+    if (current() && !selecting)
+      loading.textContent =
+        'Inicia el servidor local para ver tus MP3 importados.'
   }
 }
 async function importFile(file: File) {
@@ -532,7 +579,7 @@ window.addEventListener('keydown', (e) => {
   if (!input) return
   e.preventDefault()
   if (input.repeated) return
-  const t = clock(inputTimestamp(e.timeStamp))
+  const t = songTime(inputTimestamp(e.timeStamp)) - prefs.offset / 1000
   if (t >= -WINDOW) session.press(input.lane, t)
 })
 window.addEventListener('keyup', (e) => keyboard.release(e))
