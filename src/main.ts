@@ -77,6 +77,7 @@ function button(label: string, handler: () => void, cls = 'action') {
 }
 function dialog(title: string) {
   body.replaceChildren()
+  el('close').hidden = false
   text('modalTitle', title)
   if (!modal.open) modal.showModal()
 }
@@ -197,7 +198,7 @@ function draw() {
     session.advanceFrame(t)
     if (
       elapsed >= (source?.buffer?.duration ?? level.song.duration) &&
-      session.cursor === notes.length
+      session.cursor === notes.length && session.holds.size === 0
     ) {
       finish()
       return
@@ -324,16 +325,34 @@ async function pause() {
   clearFeedback()
   draw()
   await ctx.suspend()
+  pausedTime = songTime()
   playbackState('paused')
   dialog('Partida en pausa')
+  const resume = button('Continuar', resumePause, 'primary')
+  if (session.holds.size) {
+    const keys = [...session.holds.keys()].map(lane => KEYS[lane]).join(' y ')
+    para('La nota sostenida está en pausa. Vuelve a pulsar su tecla para continuar.')
+    resume.textContent = 'Mantén ' + keys
+    resume.disabled = true
+    el('close').hidden = true
+  }
   body.append(
-    button('Continuar', () => modal.close(), 'primary'),
+    resume,
     button('Volver a la sala', () => {
       reset()
       modal.close()
     }),
   )
 }
+function resumePause() {
+  if (session && [...session.holds.keys()].every(lane => keyboard.held.has(lane))) modal.close()
+}
+modal.addEventListener('cancel', (e) => {
+  if (paused) {
+    e.preventDefault()
+    resumePause()
+  }
+})
 modal.addEventListener('close', async () => {
   if (paused && ctx && session) {
     await ctx.resume()
@@ -554,7 +573,7 @@ el<HTMLInputElement>('file').onchange = (e) => {
   if (i.files?.[0]) void importFile(i.files[0])
   i.value = ''
 }
-el('close').onclick = () => modal.close()
+el('close').onclick = () => paused ? resumePause() : modal.close()
 el('settings').onclick = settings
 el('library').onclick = () => void library()
 el('room').onclick = () => {
@@ -569,6 +588,14 @@ el('difficulties').onclick = (e) => {
   }
 }
 window.addEventListener('keydown', (e) => {
+  if (paused && modal.open && session?.holds.size) {
+    const input = keyboard.press(e)
+    if (input) {
+      e.preventDefault()
+      if (!input.repeated) resumePause()
+    }
+    return
+  }
   if (modal.open || !session || paused) return
   if (e.key === 'Escape' || e.code === 'Escape') {
     e.preventDefault()
@@ -582,8 +609,15 @@ window.addEventListener('keydown', (e) => {
   const t = songTime(inputTimestamp(e.timeStamp)) - prefs.offset / 1000
   if (t >= -WINDOW) session.press(input.lane, t)
 })
-window.addEventListener('keyup', (e) => keyboard.release(e))
+window.addEventListener('keyup', (e) => {
+  const lane = keyboard.release(e)
+  if (session && lane !== null && !modal.open) {
+    const at = paused ? pausedTime : songTime(inputTimestamp(e.timeStamp))
+    session.release(lane, at - prefs.offset / 1000)
+  }
+})
 window.addEventListener('blur', () => {
+  keyboard.clear()
   if (session) void pause()
 })
 document.addEventListener('visibilitychange', () => {

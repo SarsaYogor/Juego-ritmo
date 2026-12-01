@@ -9,14 +9,16 @@ class Rules:
     repeat_gap: float
     per_two_seconds: int
     threshold: float
+    hold_spacing: float  # in beats
+    max_hold_beats: float
 
 
 RULES = {
-    "easy": Rules(.34, .54, 4, .50),
-    "normal": Rules(.21, .34, 7, .38),
-    "hard": Rules(.13, .23, 10, .25),
+    "easy": Rules(.34, .54, 4, .50, 7, 2),
+    "normal": Rules(.21, .34, 7, .38, 5, 3),
+    "hard": Rules(.13, .23, 10, .25, 3, 4),
 }
-VERSION = "rules-2"
+VERSION = "rules-3"
 
 
 def grid_distance(time, beats):
@@ -69,4 +71,28 @@ def generate(features, difficulty):
         last[lane] = t
         recent = [*recent[-7:], lane]
         notes.append({"time": t, "lane": lane})
+    # Preserve the selected heads and reserve recovery time before the same
+    # finger is needed again. Easy leaves the other fingers free during holds.
+    tails = {e["time"]: e["sustain_end"] for e in features["events"] if "sustain_end" in e}
+    if not tails:
+        return notes
+    beat = 60 / min(200, max(50, features.get("bpm") or 120))
+    next_lane = [features["duration"]] * 4
+    limits = {}
+    for i in reversed(range(len(notes))):
+        t, lane = notes[i]["time"], notes[i]["lane"]
+        limit = next_lane[lane] - .15 if next_lane[lane] < features["duration"] else features["duration"]
+        if difficulty == "easy" and i + 1 < len(notes):
+            limit = min(limit, notes[i + 1]["time"] - .15)
+        limits[t] = limit
+        next_lane[lane] = t
+    next_hold = 0
+    for note in notes:
+        t = note["time"]
+        if t < next_hold or t not in tails:
+            continue
+        end = min(tails[t], limits[t], t + rules.max_hold_beats * beat)
+        if end - t >= max(.34, .80 * beat):
+            note["end"] = round(end, 5)
+            next_hold = max(t + rules.hold_spacing * beat, end + .25)
     return notes

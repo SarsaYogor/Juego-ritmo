@@ -412,8 +412,15 @@ progress::-webkit-progress-value {
   font-size: 0.85rem;
 }
 .foot {
+  flex-wrap: wrap;
   gap: 24px;
   margin: 14px 3px;
+}
+.hold-key {
+  width: 15px;
+  height: 18px;
+  background: linear-gradient(90deg, transparent 25%, #83e4ba70 25% 75%, transparent 75%);
+  border-bottom: 3px solid #83e4ba;
 }
 .foot div {
   gap: 4px;

@@ -7,7 +7,7 @@ import socket
 import sys
 import urllib.error
 import urllib.request
-import webbrowser
+import threading
 from contextlib import asynccontextmanager
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,23 +18,23 @@ INSTANCE = hashlib.sha256(os.fsencode(os.path.normcase(ROOT))).hexdigest()
 def launch():
     os.environ["PULSO_DATA"] = str(ROOT / "Biblioteca")
     os.environ["NUMBA_CACHE_DIR"] = str(ROOT / "Cache")
-    show = "--sin-navegador" not in sys.argv
+    desktop = "--escritorio" in sys.argv
 
     with socket.socket() as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
             sock.bind(("127.0.0.1", 8765))
         except OSError:
-            try:
-                with urllib.request.urlopen(URL + "/api/portable", timeout=2) as res:
-                    same = res.read(100) == INSTANCE.encode("ascii")
-            except OSError:
-                same = False
-            if same:
-                if show:
-                    webbrowser.open(URL)
-                return
-            sys.exit("El puerto 8765 está ocupado. Cierra la otra instancia y vuelve a abrir Pulso.")
+            if desktop:
+                sock.bind(("127.0.0.1", 0))
+            else:
+                try:
+                    with urllib.request.urlopen(URL + "/api/portable", timeout=2) as res:
+                        if res.read(100) == INSTANCE.encode("ascii"):
+                            return
+                except OSError:
+                    pass
+                sys.exit("El puerto 8765 está ocupado.")
 
         import uvicorn
         from fastapi.responses import PlainTextResponse
@@ -50,15 +50,25 @@ def launch():
 
         @asynccontextmanager
         async def lifespan(_app):
-            print(f"Pulso está listo en {URL}\nCierra esta ventana para salir.", flush=True)
-            if show:
-                webbrowser.open(URL)
+            if desktop:
+                print(f"PULSO {port}", flush=True)
             yield
 
         app.router.lifespan_context = lifespan
         sock.listen()
-        config = uvicorn.Config(app, host="127.0.0.1", port=8765)
-        uvicorn.Server(config).run(sockets=[sock])
+        port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+        if desktop:
+            import _winapi
+            parent = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, os.getppid())
+            def wait_for_window():
+                try:
+                    _winapi.WaitForSingleObject(parent, _winapi.INFINITE)
+                finally:
+                    _winapi.CloseHandle(parent)
+                    server.should_exit = True
+            threading.Thread(target=wait_for_window, daemon=True).start()
+        server.run(sockets=[sock])
 
 
 if __name__ == "__main__":

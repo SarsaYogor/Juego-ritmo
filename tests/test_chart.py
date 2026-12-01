@@ -8,6 +8,25 @@ def event(t, strength=1, energy=1, band=0):
 
 
 class RulesTest(unittest.TestCase):
+    def test_sustains_follow_audio_and_leave_room_for_other_fingers(self):
+        events = [dict(event(i / 2, band=i % 4), sustain_end=i / 2 + 1.8) for i in range(32)]
+        f = dict(duration=16, bpm=120, beats=[], events=events)
+        for difficulty in RULES:
+            notes = generate(f, difficulty)
+            holds = [n for n in notes if "end" in n]
+            self.assertTrue(holds)
+            for h in holds:
+                self.assertGreaterEqual(h["end"] - h["time"], .34)
+                self.assertLessEqual(h["end"], min(16, h["time"] + 1.8))
+                for later in notes:
+                    if later["time"] <= h["time"]:
+                        continue
+                    if later["lane"] == h["lane"] or difficulty == "easy" or "end" in later:
+                        self.assertGreaterEqual(later["time"] - h["end"], .14999)
+        for e in events:
+            del e["sustain_end"]
+        self.assertFalse(any("end" in n for n in generate(f, "hard")))
+
     def test_burst_limits_and_difficulty(self):
         features = dict(duration=20, beats=[i*.5 for i in range(40)],
                         events=[event(i*.031, band=i%4) for i in range(640)])

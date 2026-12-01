@@ -33,8 +33,16 @@ def stored_level(directory):
     current = directory / f"{VERSION}.json"
     if current.is_file():
         return current
-    # Earlier rule versions share the same mix features and track metadata.
-    return next(iter(sorted(directory.glob(f"{analyzer.VERSION}-rules-*.json"), reverse=True)), None)
+    return next(iter(sorted(directory.glob("mix-*-rules-*.json"), reverse=True)), None)
+
+
+def features_for(directory):
+    analysis = directory / f"{analyzer.VERSION}.json"
+    if analysis.is_file():
+        return read(analysis)
+    features = analyzer.analyze(directory / "audio.mp3")
+    atomic_json(analysis, features)
+    return features
 
 
 def save_level(directory, song, features):
@@ -60,12 +68,7 @@ def pack(key, name, raw):
                 with path.open("wb") as out:
                     import shutil
                     shutil.copyfileobj(raw, out)
-            analysis_path = directory / f"{analyzer.VERSION}.json"
-            if analysis_path.exists():
-                features = read(analysis_path)
-            else:
-                features = analyzer.analyze(path)
-                atomic_json(analysis_path, features)
+            features = features_for(directory)
             old = stored_level(directory)
             if old:
                 song = read(old)["song"]
@@ -121,9 +124,8 @@ def asset(key: str, asset: str):
         with lock:
             if not path.is_file():
                 old = stored_level(directory)
-                analysis = directory / f"{analyzer.VERSION}.json"
-                if old and analysis.is_file():
-                    save_level(directory, read(old)["song"], read(analysis))
+                if old and (directory / "audio.mp3").is_file():
+                    save_level(directory, read(old)["song"], features_for(directory))
     if not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, media_type=mime)

@@ -4,11 +4,13 @@ Juego de ritmo local para teclado. Incluye **Fase Cero**, una pieza de síntesis
 
 ## Empezar a jugar
 
-**Edición portátil para Windows x64.** Descarga `Pulso-Windows-x64.zip` desde [Releases](https://github.com/SarsaYogor/Juego-ritmo/releases), extrae el archivo completo y abre `Pulso.exe`. Incluye el juego compilado, CPython y el análisis de MP3. El lanzador utiliza .NET Framework 4.x de Windows y abre la sala en el navegador en `http://127.0.0.1:8765`. Al cerrar la consola se detiene la aplicación. Para llevar tus canciones a otro equipo, mueve la carpeta extraída entera, incluida `Biblioteca`.
+**Windows x64.** Descarga el ZIP de la [última versión](https://github.com/SarsaYogor/Juego-ritmo/releases/latest), extrae la carpeta completa y abre **Pulso.exe**. El juego abre su propia ventana. Al cerrarla, el analizador local termina las escrituras pendientes y se apaga. Para actualizar desde una versión anterior, cierra el juego y copia tu carpeta `Biblioteca` junto al nuevo ejecutable. El primer acceso a cada canción antigua actualiza su análisis automáticamente.
 
-**Versión web.** FastAPI sirve la interfaz de `dist/` y los endpoints que importan y analizan música. La edición portátil los ejecuta en el mismo equipo que el navegador. Un alojamiento estático de `dist/` permite jugar a la demo. La importación completa requiere el backend de Python.
+El ZIP incluye CPython, Librosa y el frontend compilado. La ventana utiliza .NET Framework 4.6.2 o posterior y WebView2 Evergreen. Windows 11 ya incluye este runtime. Si falta en tu equipo, Microsoft ofrece un instalador independiente que también se puede trasladar por USB. Tras instalarlo, Pulso funciona sin conexión. [Distribución de WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) · [Descarga del runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-Para reconstruir el ZIP en Windows, utiliza el entorno CPython 3.12 x64 preparado con `requirements-lock.txt`, el frontend compilado y el compilador de .NET Framework 4.x. Desde la raíz del proyecto ejecuta `python portable/construir.py Pulso-Windows-x64.zip`. El script copia el intérprete, la biblioteca estándar y los paquetes fijados en una carpeta aislada y compila el lanzador. El ZIP excluye las canciones y los ajustes del equipo de compilación.
+**Linux y desarrollo.** La misma sala funciona en el navegador con FastAPI local, siguiendo los pasos de la sección siguiente. Un alojamiento estático de `dist/` permite jugar a la demo. La importación completa utiliza el backend de Python.
+
+**Reconstruir el ZIP.** En Windows x64, prepara el entorno CPython 3.12 y compila el frontend según las instrucciones de abajo. Descarga el [SDK oficial WebView2 1.0.3537.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3537.50) con «Download package». Ejecuta `python portable/construir.py Pulso-Windows-x64.zip Microsoft.Web.WebView2.1.0.3537.50.nupkg`. El script verifica el SHA-256 del SDK, comprueba los paquetes Python y utiliza el compilador de .NET Framework x64.
 
 ### Desde el código fuente
 
@@ -55,7 +57,7 @@ La sala se abre en **http://127.0.0.1:8000**. Conserva la terminal abierta mient
 ### Controles
 
 1. Selecciona **Fácil**, **Normal** o **Difícil** y pulsa **Jugar**. Hay 1,6 s de entrada antes del inicio del audio.
-2. Pulsa **D, F, J y K** cuando la nota toque la línea clara de su carril. Bajo cada tecla aparece una palabra breve. **Perfecto**, **Bien** y **Justo** indican la precisión del acierto. **Error** señala una pulsación incorrecta y **Perdida** una nota que pasó. **Esc** pausa. Salir de la pestaña también pausa el reloj y el audio.
+2. Pulsa **D, F, J y K** cuando la nota toque la línea clara de su carril. Bajo cada tecla aparece una palabra breve. **Perfecto**, **Bien** y **Justo** indican la precisión del acierto. **Error** señala una pulsación incorrecta y **Perdida** una nota que pasó. Si ves una cola, mantén la tecla hasta que el extremo alcance la línea. **Esc** pausa. Si pausas durante una sostenida, vuelve a mantener la tecla indicada para continuar. Salir de la pestaña también pausa el reloj y el audio.
 3. Usa **Importar MP3** para analizar un archivo. **Biblioteca** recupera las pistas guardadas, con título, artista, álbum y portada si existen.
 4. En **Ajustes** puedes cambiar el desfase entre −300 y +300 ms. Si el golpe se oye después de que la nota llegue a la línea, aumenta el valor. La corrección desplaza el dibujo y el juicio. El transporte sigue la reproducción del audio. El navegador recuerda los ajustes por origen. Puedes desactivar los destellos y el brillo y seguir viendo el resultado de cada pulsación.
 
@@ -76,6 +78,7 @@ Vite indica la dirección de desarrollo y reenvía `/api` al puerto 8000. En Pow
 
 | Módulo | Responsabilidad |
 | --- | --- |
+| `portable/Pulso.cs`, `portable/Desktop.cs`, `portable/portable.py` | Ventana WinForms con WebView2 y servidor FastAPI limitado al equipo. El servidor escucha en el puerto 8765 o en un puerto libre cuando ya está ocupado. |
 | `src/audio.ts`, `src/demo.json` | Síntesis original, tres mapas predefinidos y lectura del reloj audible de Web Audio. |
 | `src/judge.ts` | Juicio por carril, ventanas de acierto, combo, puntuación y penalizaciones. Funciona sin Canvas ni acceso al DOM. |
 | `src/keyboard.ts` | Asigna los caracteres D, F, J y K a los carriles, gestiona pulsaciones simultáneas y normaliza sus marcas de tiempo. |
@@ -86,7 +89,7 @@ Vite indica la dirección de desarrollo y reenvía `/api` al puerto 8000. En Pow
 | `backend/metadata.py` | Mutagen lee TIT2, TPE1, TALB y APIC. Pillow reduce la portada a JPEG y extrae hasta tres colores predominantes. |
 | `backend/app.py` | API local de FastAPI, validación del audio, caché por contenido y servicio de archivos. |
 
-El analizador devuelve un diccionario con `version`, `duration`, `bpm`, `beats` y `events`. Cada evento lleva su tiempo en segundos, relevancia del ataque (`strength`), intensidad relativa (`energy`) y familia tímbrica (`band`, 0–3). Relevancia e intensidad van de 0 a 1. Los niveles JSON contienen `version`, `song` y `charts`. Cada dificultad contiene notas ordenadas como `{"time": 2.32, "lane": 1}`. Un nuevo analizador puede producir ese mismo contrato y reutilizar tanto el generador como el motor.
+El analizador devuelve un diccionario con `version`, `duration`, `bpm`, `beats` y `events`. Cada evento lleva su tiempo en segundos, relevancia del ataque (`strength`), intensidad relativa (`energy`) y familia tímbrica (`band`, 0–3). Relevancia e intensidad van de 0 a 1. Los niveles JSON contienen `version`, `song` y `charts`. Cada dificultad contiene notas ordenadas como `{"time": 2.32, "lane": 1}`. Una sostenida añade `end`, el segundo absoluto en que termina. Las notas antiguas siguen siendo pulsaciones breves. Un nuevo analizador puede producir ese mismo contrato y reutilizar tanto el generador como el motor.
 
 ### Generación musical
 
@@ -102,6 +105,10 @@ El generador pondera cada candidato con **55 % de fuerza de ataque, 27 % de inte
 
 Cada instante contiene como máximo una nota. Cada timbre conserva un carril preferente. Entre los carriles disponibles, el uso de las ocho notas recientes favorece los menos utilizados y reparte las secuencias repetitivas entre ambas manos. Esta versión deja silencios y puede devolver un mapa vacío si la pieza carece de ataques adecuados.
 
+**Notas sostenidas.** El analizador mide cuánto duran las frecuencias que aparecen con el ataque. Estima un fondo previo, sigue la energía de las bandas dominantes durante un máximo de dos segundos y descarta finales bruscos que se confundan con nuevos ataques. Cuando hay evidencia suficiente guarda `sustain_end`. El generador limita la longitud por tempo y dificultad, espacia las sostenidas y reserva 150 ms antes de reutilizar el mismo dedo. Fácil deja las otras teclas libres durante cada sostenida. Normal y difícil permiten una pulsación breve en otro carril. Los mapas automáticos requieren como máximo dos teclas a la vez.
+
+La cola llega a la línea y completa la nota automáticamente si la tecla sigue pulsada. Se admite soltar hasta 90 ms antes. Soltar antes de ese margen rompe el combo. Cada sostenida aporta un único juicio de precisión basado en el ataque. El cuerpo cambia de aspecto al sujetarlo, incluso con los efectos apagados. El diseño toma como referencias la relación entre sonidos prolongados y notas largas de osu!mania y el seguimiento de la tecla durante el cuerpo de StepMania. [osu!mania](https://osu.ppy.sh/wiki/en/Gameplay/Hit_object/Hold_note) · [StepMania](https://github.com/stepmania/stepmania/blob/5_1-new/src/Player.cpp).
+
 ### Sincronización y puntuación
 
 El audio decodificado empieza en un instante programado de `AudioContext`. Las posiciones se calculan en segundos absolutos. `requestAnimationFrame` solicita el dibujo y `getOutputTimestamp()` relaciona la salida de audio con la marca temporal del evento del teclado. En navegadores que carecen de esa lectura se usa el reloj del contexto con la latencia comunicada por el dispositivo.
@@ -115,7 +122,7 @@ Los márgenes de ±45, ±85 y ±125 ms dan 100, 75 y 45 puntos. El dibujo espera
 - `GET /api/songs/{sha256}/level`, `/audio` y `/cover` recuperan el JSON, el MP3 y el JPEG respectivamente. La portada solo existe si se pudo extraer una imagen válida.
 - La biblioteca vive en `.pulso/<sha256>/`. Guarda una copia del MP3 para poder reproducirlo al volver a abrir el juego, la portada procesada, el análisis y los mapas. El original se abre en lectura. La variable `PULSO_DATA` admite otra ubicación.
 - Dos importaciones del mismo contenido comparten caché aunque cambie el nombre del archivo. El análisis se ejecuta en un hilo y se serializa para moderar el consumo de RAM. Cada canción nueva se publica mediante un renombrado al completar todos sus archivos.
-- Para cambiar las reglas o el analizador, aumenta el `VERSION` del módulo correspondiente. Si cambia el generador, basta con abrir la canción en la biblioteca para regenerar sus niveles con el análisis guardado. Si cambia el analizador, reimporta el MP3 para generar las características de la nueva versión.
+- Para cambiar las reglas o el analizador, aumenta el `VERSION` del módulo correspondiente. Si cambia el generador, basta con abrir la canción en la biblioteca para regenerar sus niveles con el análisis guardado. Si cambia el analizador, la biblioteca recupera el MP3 guardado y lo analiza una vez al abrirlo.
 
 ## Pruebas y resultados
 
@@ -128,16 +135,17 @@ npm test
 npm run build
 ```
 
-- **Cinco pruebas Python** cubren los cuatro carriles, límites por dedo, relevancia, variación de intensidad, silencios y síncopas. La integración HTTP comprueba la importación, portadas, actualización de niveles anteriores sin volver a analizar, contenidos dañados y un MP3 silencioso sin portada.
-- **Siete pruebas del motor** comprueban los mapas predefinidos, el juicio absoluto, las teclas encoladas, la detección por carácter, la repetición automática y las penalizaciones. Pulsar los cuatro carriles en cada instante del mapa difícil produce cero puntos y un 25 % de precisión.
+- **Las pruebas Python** cubren los cuatro carriles, límites por dedo, relevancia, variación de intensidad, silencios y síncopas. La integración HTTP comprueba la importación, portadas, actualización de niveles anteriores, migración desde el analizador antiguo, sonidos breves y sostenidos, contenidos dañados y un MP3 silencioso sin portada.
+- **Las pruebas del motor** comprueban los mapas predefinidos, el juicio absoluto, las teclas encoladas, la detección por carácter, la repetición automática y las penalizaciones. Pulsar los cuatro carriles en cada instante del mapa difícil produce cero puntos y menos del 25 % de precisión al soltar enseguida.
 - **Referencia temporal**. En el MP3 de 120 BPM, la estimación fue 120,19 BPM y el nivel normal conservó los 32 golpes. El percentil 90 del error absoluto fue 2,3 ms al comparar los tiempos de las notas con los golpes originales. La primera implementación adelantaba los ataques de la referencia hasta un error p90 de 32,4 ms. El refinamiento de forma de onda y una prueba de regresión con límite de 12 ms cubren ese caso.
-- **Rendimiento observado**. En Windows con Intel Core Ultra 5 125U, una mezcla sintética estéreo de 180 s a 44,1 kHz tardó 7,71 s en analizarse y generar las tres dificultades con la compilación de Numba ya preparada. Se obtuvieron 240, 449 y 632 notas. La medida excluye transferencia, portada, reproducción y escritura de caché.
-- **Navegador**. Se comprobó la partida de demostración, el avance del transporte, el registro de una tecla incorrecta, la pausa, la reanudación y la pantalla de resultados. El navegador integrado denegó el permiso de automatización del selector de archivos. La importación se verificó por la API HTTP real. Edge sin interfaz también bloqueó el inicio de la sesión de pruebas automatizada en este entorno.
+- **Rendimiento observado en la versión anterior al detector de sostenidas**. En Windows con Intel Core Ultra 5 125U, una mezcla sintética estéreo de 180 s a 44,1 kHz tardó 7,71 s en analizarse y generar las tres dificultades con la compilación de Numba ya preparada. Se obtuvieron 240, 449 y 632 notas. La medida excluye transferencia, portada, reproducción y escritura de caché.
+- **Escritorio Windows x64**. Se probó la ventana WebView2 con pulsaciones y liberaciones en la demo, pausa durante una sostenida, reanudación, importación de un MP3 mediante el control de archivo y cierre del servidor al salir. La primera integración podía bloquear SciPy al escuchar la entrada estándar. El motor comprueba ahora el cierre mediante el identificador de proceso de Windows.
+- **Pruebas anteriores en el navegador**. Se comprobó la partida de demostración, el avance del transporte, el registro de una tecla incorrecta, la pausa, la reanudación y la pantalla de resultados. El navegador integrado denegó el permiso de automatización del selector de archivos. La importación se verificó por la API HTTP real. Edge sin interfaz también bloqueó el inicio de la sesión de pruebas automatizada en este entorno.
 - **Compatibilidad**. Se resolvieron dependencias binarias antes de instalarlas en CPython 3.12.14 x64 y `pip check` terminó sin conflictos. Se comprobó en el índice de PyPI que los 41 paquetes fijados ofrecían ruedas compatibles con CPython 3.12 y Linux x86-64 con glibc 2.39. Queda pendiente ejecutar la aplicación en un equipo Linux.
 
 ## Límites del prototipo
 
-Las fases 1–3 están implementadas. El análisis trabaja con la mezcla completa. **Demucs, la selección de batería/bajo/voz/otros y Spotify Basic Pitch quedan para las fases 4–6**. Una futura integración podrá analizar el stem elegido y conservar el MP3 original como reloj maestro de reproducción. La tonalidad melódica y las frases vocales sostenidas requieren análisis adicional.
+Las fases 1–3 están implementadas. El análisis trabaja con la mezcla completa. **Demucs, la selección de batería/bajo/voz/otros y Spotify Basic Pitch quedan para las fases 4–6**. Una futura integración podrá analizar el stem elegido y conservar el MP3 original como reloj maestro de reproducción. La estimación de duración en la mezcla puede acortar un sonido tapado por otro instrumento o unir sonidos de timbre parecido. No identifica qué instrumento o voz produjo cada nota.
 
 Se admiten MP3 mono o estéreo de hasta 10 minutos y 96 MiB. Se analiza una canción a la vez y el navegador decodifica la pista completa al jugar. La primera importación puede tardar más debido a Numba. El detector puede confundir medio tempo y doble tempo, omitir ataques suaves o clasificar de forma parecida instrumentos superpuestos. La afinación musical con repertorios variados y la latencia física de altavoces, Bluetooth y teclado requieren pruebas de escucha. La medición sobre la señal sintética describe únicamente esa referencia.
 

@@ -37,7 +37,11 @@ export class Keyboard {
   release(event: Key) {
     const identity = physicalKey(event)
     for (const [lane, key] of this.held)
-      if (key === identity) this.held.delete(lane)
+      if (key === identity) {
+        this.held.delete(lane)
+        return lane
+      }
+    return null
   }
 
   clear() {

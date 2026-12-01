@@ -38,6 +38,26 @@ def reference(path):
 
 
 class LocalImport(unittest.TestCase):
+    def test_melodic_mp3_contains_holds_on_long_tones(self):
+        from backend.analyzer import analyze
+        from backend.chart import generate
+        rate = 22050
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "frase.mp3"
+            samples = np.zeros(13 * rate, dtype=np.float32)
+            for i in range(8):
+                start = round((.5 + 1.5 * i) * rate)
+                tt = np.arange(round((.85 if i % 2 == 0 else .12) * rate)) / rate
+                samples[start:start + len(tt)] = .45 * np.sin(2*np.pi*(220+55*i)*tt) * np.minimum(1, tt*200)
+            sf.write(path, samples, rate, format="MP3")
+            f = analyze(path)
+            holds = [n for n in generate(f, "normal") if "end" in n]
+            self.assertGreaterEqual(len(holds), 2)
+            for h in holds:
+                i = round((h["time"] - .5) / 1.5)
+                self.assertEqual(i % 2, 0)
+                self.assertAlmostEqual(h["end"], .5 + i * 1.5 + .85, delta=.09)
+
     def test_mp3_roundtrip(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"demo.mp3"
@@ -82,7 +102,9 @@ class LocalImport(unittest.TestCase):
                 self.assertEqual(times,[x.stat().st_mtime_ns for x in stored])
                 self.assertEqual(json.load(urllib.request.urlopen(base+"/api/songs")),[song])
                 directory = Path(env["PULSO_DATA"]) / key
-                analysis_time = (directory / "mix-2.json").stat().st_mtime_ns
+                analysis = directory / "mix-3.json"
+                analysis_time = analysis.stat().st_mtime_ns
+                self.assertFalse(any("end" in n for n in notes))
                 version_path = directory / (result["version"] + ".json")
                 old_version = "mix-2-rules-1"
                 old = dict(result, version=old_version, charts={d: [] for d in result["charts"]})
@@ -92,7 +114,12 @@ class LocalImport(unittest.TestCase):
                 upgraded = json.load(urllib.request.urlopen(base+f"/api/songs/{key}/level"))
                 self.assertEqual(upgraded["charts"], result["charts"])
                 self.assertEqual(set(n["lane"] for n in upgraded["charts"]["normal"]), {0, 1, 2, 3})
-                self.assertEqual((directory / "mix-2.json").stat().st_mtime_ns, analysis_time)
+                self.assertEqual(analysis.stat().st_mtime_ns, analysis_time)
+                analysis.rename(directory / "mix-2.json")
+                version_path.unlink()
+                migrated = json.load(urllib.request.urlopen(base+f"/api/songs/{key}/level"))
+                self.assertEqual(migrated, upgraded)
+                self.assertTrue(analysis.is_file())
                 self.assertTrue(ingest(raw)["cached"])
                 for item in ["level","audio","cover"]:
                     with urllib.request.urlopen(base+f"/api/songs/{key}/{item}") as res:

@@ -21,16 +21,18 @@ export function synthesize(ctx: AudioContext) {
     buffer = ctx.createBuffer(1, Math.ceil(sr * demo.song.duration), sr)
   const out = buffer.getChannelData(0)
   let seed = 17
-  for (const note of chart.hard) {
+  for (const note of demo.charts.hard) {
     const f = [130.81, 164.81, 196, 246.94][note.lane]
     const start = Math.round(note.time * sr)
-    for (let i = 0; i < sr * 0.46; i++) {
+    const sustain = note.end === undefined ? 0 : note.end - note.time
+    const samples = Math.min(out.length - start, Math.round(sr * Math.max(.46, sustain + .06)))
+    for (let i = 0; i < samples; i++) {
       const t = i / sr
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
       const melody =
         (Math.sin(2 * Math.PI * f * t) + 0.25 * Math.sin(4 * Math.PI * f * t)) *
         0.29 *
-        Math.exp(-8 * t)
+        (sustain ? (.58 + .42 * Math.exp(-8 * t)) * Math.exp(-65 * Math.max(0, t - sustain)) : Math.exp(-8 * t))
       const kick =
         Math.sin(2 * Math.PI * (46 * t + 0.86 * (1 - Math.exp(-55 * t)))) *
         0.32 *

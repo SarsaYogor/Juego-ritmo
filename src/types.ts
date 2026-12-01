@@ -1,5 +1,5 @@
 export type Difficulty = 'easy' | 'normal' | 'hard'
-export type Note = { time: number; lane: number }
+export type Note = { time: number; lane: number; end?: number }
 export type Song = {
   id: string
   title: string

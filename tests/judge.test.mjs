@@ -10,8 +10,23 @@ const charts = JSON.parse(
 test('Los tres mapas predefinidos consiguen un 100 % con su reloj de referencia', () => {
   for (const notes of Object.values(charts)) {
     const j = new Judge(notes)
-    for (const n of notes) j.press(n.lane, n.time)
+    const actions = notes.flatMap(n => [
+      {time: n.time, lane: n.lane, down: true},
+      {time: n.end ?? n.time + .04, lane: n.lane, down: false},
+    ]).sort((a, b) => a.time - b.time)
+    const held = new Set()
+    for (const a of actions) {
+      if (a.down) {
+        assert.ok(!held.has(a.lane))
+        held.add(a.lane)
+        j.press(a.lane, a.time)
+      } else {
+        held.delete(a.lane)
+        j.release(a.lane, a.time)
+      }
+    }
     j.advance(100)
+    assert.ok(notes.some(n => n.end > n.time))
     assert.equal(j.accuracy, 100)
     assert.equal(j.misses, 0)
     assert.equal(j.best, notes.length)
@@ -20,11 +35,46 @@ test('Los tres mapas predefinidos consiguen un 100 % con su reloj de referencia'
 })
 test('Pulsar los cuatro carriles en cada golpe no da puntos', () => {
   const j = new Judge(charts.hard)
-  for (const n of charts.hard)
+  for (const n of charts.hard) {
     for (let lane = 0; lane < 4; lane++) j.press(lane, n.time)
+    for (let lane = 0; lane < 4; lane++) j.release(lane, n.time + .03)
+  }
   assert.equal(j.points, 0)
   assert.equal(j.ghosts, charts.hard.length * 3)
-  assert.equal(j.accuracy, 25)
+  j.advance(100)
+  assert.ok(j.accuracy < 25)
+})
+
+test('Una sostenida cuenta una vez y permite tocar otros carriles', () => {
+  const j = new Judge([{time: 1, lane: 0, end: 2}, {time: 1.5, lane: 2}])
+  j.press(0, 1.07)
+  j.advanceFrame(1.4)
+  assert.equal(j.holds.size, 1)
+  assert.equal(j.points, 0)
+  j.press(2, 1.5)
+  j.release(2, 1.53)
+  j.release(0, 1.91)
+  j.release(0, 2.01)
+  j.advance(3)
+  assert.deepEqual([j.points, j.best, j.hits, j.misses, j.ghosts], [175, 2, 2, 0, 0])
+})
+test('Soltar pronto o ignorar la cabeza pierde una vez; mantener hasta el final completa', () => {
+  const notes = [{time: 1, lane: 3, end: 2}]
+  const broken = new Judge(notes)
+  broken.press(3, 1)
+  broken.release(3, 1.90)
+  broken.press(3, 1.95)
+  broken.advance(3)
+  assert.deepEqual([broken.hits, broken.misses, broken.ghosts], [0, 1, 1])
+  const missed = new Judge(notes)
+  missed.advance(3)
+  assert.equal(missed.misses, 1)
+  const completed = new Judge(notes)
+  completed.press(3, 1)
+  completed.advance(2)
+  completed.release(3, 3)
+  assert.equal(completed.holds.size, 0)
+  assert.equal(completed.points, 100)
 })
 test('Ventanas, duplicados, omisión y tecla ajena', () => {
   const results = []

@@ -125,15 +125,32 @@ export function paint(
     c.textBaseline = 'middle'
     c.fillText(KEYS[lane], middle, target + 5 + height / 2)
   }
+  const project = (ahead: number) =>
+    Math.pow(Math.max(0, 1 - ahead / 2.45), 1.38)
+  function ribbon(note: Note, head: number, active: boolean) {
+    const tail = project(Math.max(0, note.end! - now))
+    c.beginPath()
+    c.moveTo(x(note.lane + 0.28, head), y(head))
+    c.lineTo(x(note.lane + 0.28, tail), y(tail))
+    c.lineTo(x(note.lane + 0.72, tail), y(tail))
+    c.lineTo(x(note.lane + 0.72, head), y(head))
+    c.closePath()
+    c.fillStyle = colors[note.lane] + (active ? 'bb' : '68')
+    c.fill()
+    line(x(note.lane + 0.28, tail), y(tail), x(note.lane + 0.72, tail), y(tail), colors[note.lane], 2)
+    if (active) line(x(note.lane + 0.5, head), y(head), x(note.lane + 0.5, tail), y(tail), '#eaf7df', 2)
+  }
+  for (const hold of judge?.holds.values() ?? []) ribbon(hold.note, 1, true)
   for (let i = judge?.cursor ?? 0; i < notes.length; i++) {
     const n = notes[i],
       ahead = n.time - now
     if (ahead > 2.45) break
     if (judge?.resolved.has(i) || ahead < -0.13) continue
-    const z = Math.pow(Math.max(0, 1 - ahead / 2.45), 1.38),
+    const z = project(ahead),
       xx = x(n.lane, z) + 4,
       yy = y(z),
       width = board(z) / 4 - 8
+    if (n.end !== undefined) ribbon(n, z, false)
     c.fillStyle = colors[n.lane]
     c.shadowColor = colors[n.lane]
     c.shadowBlur = effects ? 7 : 0
